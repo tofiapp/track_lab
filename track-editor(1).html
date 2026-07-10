@@ -1,0 +1,1182 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TRACK LAB — editor okruhů</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+:root{
+  --bg:#10141b; --panel:#161b25; --panel2:#1c2230; --edge:#262e40;
+  --ink:#e8ecf4; --dim:#8a93a8; --faint:#4a5268;
+  --red:#e63946; --amber:#f4a929; --asphalt:#3a4150; --grass:#17351f;
+  --sand:#b9a06a;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{height:100%}
+body{
+  background:var(--bg); color:var(--ink);
+  font-family:'IBM Plex Mono',monospace; font-size:13px;
+  display:flex; flex-direction:column; overflow:hidden;
+}
+header{
+  display:flex; align-items:center; gap:14px;
+  padding:10px 18px; border-bottom:1px solid var(--edge); background:var(--panel);
+}
+header .logo{
+  font-family:'Chakra Petch',sans-serif; font-weight:700; font-size:17px;
+  letter-spacing:.14em; text-transform:uppercase;
+}
+header .logo b{color:var(--red)}
+header .sub{color:var(--dim); font-size:11px; letter-spacing:.06em}
+#stats{margin-left:auto; display:flex; gap:22px}
+.stat{text-align:right}
+.stat .v{font-family:'Chakra Petch',sans-serif; font-weight:600; font-size:16px; line-height:1}
+.stat .l{color:var(--faint); font-size:9px; letter-spacing:.12em; text-transform:uppercase}
+main{flex:1; display:flex; min-height:0}
+#wrap{flex:1; position:relative; background:var(--bg)}
+#map{position:absolute; inset:0; display:none; background:var(--bg)}
+#map .leaflet-tile{filter:saturate(.55) brightness(.9)}
+canvas#cv{position:absolute; inset:0; width:100%; height:100%; cursor:crosshair; touch-action:none; z-index:800}
+#tools{
+  position:absolute; top:12px; left:12px; z-index:900; display:flex; flex-direction:column;
+  border:1px solid var(--edge); border-radius:8px; overflow:hidden; background:var(--panel);
+  box-shadow:0 4px 18px rgba(0,0,0,.35);
+}
+#tools button{
+  background:var(--panel); color:var(--dim); border:none; font:inherit; font-size:12px;
+  padding:9px 14px; cursor:pointer; display:flex; align-items:center; gap:8px; text-align:left;
+  border-bottom:1px solid var(--edge);
+}
+#tools button:last-child{border-bottom:none}
+#tools button .ic{width:16px; text-align:center}
+#tools button kbd{margin-left:auto; opacity:.55}
+#tools button.on{background:var(--asphalt); color:var(--ink)}
+#tools button.on .ic{color:var(--amber)}
+#closeChip{
+  position:absolute; z-index:910; display:none;
+  background:var(--panel2); border:1px solid var(--amber); color:var(--ink);
+  border-radius:6px; padding:5px 10px; font-size:11px; pointer-events:none;
+  transform:translate(-50%,-140%); white-space:nowrap;
+}
+#hint{
+  position:absolute; left:50%; top:50%; transform:translate(-50%,-50%);
+  color:var(--faint); text-align:center; pointer-events:none; line-height:2;
+  font-size:12px; letter-spacing:.04em; z-index:850;
+}
+#hint .k{border:1px solid var(--edge); border-radius:4px; padding:1px 6px; color:var(--dim)}
+aside{
+  width:300px; border-left:1px solid var(--edge); background:var(--panel);
+  display:flex; flex-direction:column; overflow-y:auto;
+}
+.sec{padding:14px 16px; border-bottom:1px solid var(--edge)}
+.sec h2{
+  font-family:'Chakra Petch',sans-serif; font-size:11px; font-weight:600;
+  letter-spacing:.16em; text-transform:uppercase; color:var(--dim); margin-bottom:10px;
+  display:flex; align-items:center; gap:8px;
+}
+.sec h2::before{content:""; width:8px; height:2px; background:var(--red)}
+.row{display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:9px}
+.row:last-child{margin-bottom:0}
+label{color:var(--dim); font-size:12px; white-space:nowrap}
+input[type=text],input[type=number]{
+  background:var(--panel2); border:1px solid var(--edge); border-radius:5px;
+  color:var(--ink); font:inherit; padding:5px 8px; width:150px;
+}
+input[type=number]{width:78px}
+input:focus{outline:none; border-color:var(--dim)}
+input[type=range]{width:110px; accent-color:var(--red)}
+.seg{display:flex; border:1px solid var(--edge); border-radius:5px; overflow:hidden}
+.seg button{
+  background:var(--panel2); color:var(--dim); border:none; font:inherit; font-size:11px;
+  padding:5px 10px; cursor:pointer;
+}
+.seg button.on{background:var(--asphalt); color:var(--ink)}
+.btn{
+  display:block; width:100%; text-align:center; border-radius:6px; cursor:pointer;
+  font-family:'Chakra Petch',sans-serif; font-weight:600; font-size:13px; letter-spacing:.08em;
+  text-transform:uppercase; padding:10px; border:1px solid var(--edge);
+  background:var(--panel2); color:var(--ink); margin-bottom:8px;
+}
+.btn:hover{border-color:var(--dim)}
+.btn.primary{background:var(--red); border-color:var(--red)}
+.btn.primary:hover{filter:brightness(1.12)}
+.btn:disabled{opacity:.4; cursor:not-allowed}
+.btn:last-child{margin-bottom:0}
+.note{color:var(--faint); font-size:11px; line-height:1.6; margin-top:8px}
+#toast{
+  position:absolute; bottom:18px; left:50%; transform:translate(-50%,12px);
+  background:var(--panel2); border:1px solid var(--edge); border-left:3px solid var(--red);
+  padding:9px 16px; border-radius:6px; opacity:0; transition:.25s; pointer-events:none;
+  font-size:12px; z-index:950;
+}
+#toast.show{opacity:1; transform:translate(-50%,0)}
+#file{display:none}
+kbd{border:1px solid var(--edge); border-radius:3px; padding:0 4px; font:inherit; font-size:10px; color:var(--dim)}
+@media (max-width:760px){
+  main{flex-direction:column}
+  aside{width:100%; border-left:none; border-top:1px solid var(--edge); max-height:45%}
+  #stats{display:none}
+}
+@media (prefers-reduced-motion:reduce){ #toast{transition:none} }
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">TRACK<b>LAB</b></div>
+  <div class="sub">editor vlastních okruhů · apex-racing</div>
+  <div id="stats">
+    <div class="stat"><div class="v" id="stCtrl">0</div><div class="l">řídicí body</div></div>
+    <div class="stat"><div class="v" id="stCorners">0</div><div class="l">zatáčky</div></div>
+    <div class="stat"><div class="v" id="stBridges">0</div><div class="l">mosty</div></div>
+    <div class="stat"><div class="v" id="stGravel">0</div><div class="l">štěrk. zóny</div></div>
+    <div class="stat"><div class="v" id="stLen">0.0</div><div class="l">km</div></div>
+  </div>
+</header>
+<main>
+  <div id="wrap">
+    <div id="map"></div>
+    <canvas id="cv"></canvas>
+    <div id="tools">
+      <button id="tTrack" class="on" type="button"><span class="ic">✏</span>trať<kbd>1</kbd></button>
+      <button id="tGravel" type="button"><span class="ic">◌</span>štěrk<kbd>2</kbd></button>
+      <button id="tMarker" type="button"><span class="ic">▲</span>bóje<kbd>3</kbd></button>
+      <button id="tStart" type="button"><span class="ic">⚑</span>start / grid<kbd>4</kbd></button>
+      <button id="tPan" type="button" style="display:none"><span class="ic">✋</span>posun mapy<kbd>5</kbd></button>
+    </div>
+    <div id="closeChip">klik uzavře okruh · <b>Enter</b></div>
+    <div id="hint">
+      <b style="color:var(--dim)">✏ trať</b> — klikej a skládej osu bod po bodu, nic se ti nebude lepit<br>
+      okruh uzavřeš klikem na <span class="k">první bod</span> nebo klávesou <span class="k">Enter</span><br>
+      <span class="k">tažení</span> posouvá bod · <span class="k">dvojklik / pravé tl.</span> maže · <span class="k">Backspace</span> vrátí poslední bod · <span class="k">Ctrl+Z</span> zpět
+    </div>
+    <div id="toast"></div>
+  </div>
+  <aside>
+    <div class="sec">
+      <h2>Trať</h2>
+      <div class="row"><label for="inName">Název</label><input type="text" id="inName" value="Můj okruh"></div>
+      <div class="row"><label for="inKey">Klíč v TRACKS</label><input type="text" id="inKey" value="muj_okruh"></div>
+      <div class="row"><label for="inLen">Délka (km)</label><input type="number" id="inLen" value="4.2" min="0.5" step="0.1"></div>
+    </div>
+    <div class="sec">
+      <h2>Geometrie</h2>
+      <div class="row"><label for="inPts">Počet bodů osy</label><input type="number" id="inPts" value="420" min="60" step="20"></div>
+      <div class="row"><label for="inSize">Velikost (jednotky)</label><input type="number" id="inSize" value="4000" min="500" step="100"></div>
+      <div class="row"><label>Směr jízdy</label>
+        <div class="seg">
+          <button id="dirCW" class="on" type="button">po směru</button>
+          <button id="dirCCW" type="button">proti</button>
+        </div>
+      </div>
+      <div class="row"><label for="inSmooth">Hladkost</label><input type="range" id="inSmooth" min="0" max="10" value="4"></div>
+    </div>
+    <div class="sec">
+      <h2>Start &amp; grid</h2>
+      <div class="row"><label for="inGrid">Aut na gridu</label><input type="number" id="inGrid" value="10" min="2" max="26" step="2"></div>
+      <button class="btn" id="btnAutoStart" type="button">Auto pozice startu</button>
+      <div class="note">Nástrojem <b>⚑ start / grid</b> chytni na trati úchyt <b style="color:var(--ink)">S</b> (startovní čára) nebo <b style="color:var(--amber)">G</b> (první pole gridu) a přetáhni je kamkoli po okruhu.</div>
+    </div>
+    <div class="sec">
+      <h2>Štěrk &amp; bóje</h2>
+      <button class="btn" id="btnClearGravel" type="button">Smazat štěrkové zóny</button>
+      <button class="btn" id="btnClearMarkers" type="button">Smazat bóje</button>
+      <div class="note">Tužkou <b>◌ štěrk</b> obkresli únikovou zónu — od asfaltu se sama odřízne, trať nikdy nepřekryje. Pravým tlačítkem zónu či bóji smažeš.</div>
+    </div>
+    <div class="sec">
+      <h2>Mapa OpenStreetMap</h2>
+      <button class="btn" id="btnMap" type="button">Zapnout mapový podklad</button>
+      <div id="mapSearchRow" style="display:none">
+        <div class="row">
+          <input type="text" id="inSearch" placeholder="např. Autodromo di Monza" style="width:100%">
+        </div>
+        <button class="btn" id="btnSearch" type="button">Najít okruh</button>
+      </div>
+      <div class="note">Obtáhni skutečný okruh přímo podle mapy. Kolečko zoomuje, <kbd>Shift</kbd>+tažení posouvá i v režimu kreslení. Délka tratě se počítá automaticky z GPS souřadnic.</div>
+    </div>
+    <div class="sec">
+      <h2>Podklad k obkreslení</h2>
+      <button class="btn" id="btnImg" type="button">Nahrát obrázek okruhu</button>
+      <input type="file" id="file" accept="image/*">
+      <div class="row" id="opRow" style="display:none"><label for="inOp">Průhlednost</label><input type="range" id="inOp" min="5" max="90" value="35"></div>
+      <div class="note">Vlož screenshot mapy skutečné trati a obkresli ji body. Kolečkem myši podklad zvětšíš, tažením s <kbd>Shift</kbd> posuneš.</div>
+    </div>
+    <div class="sec">
+      <h2>Akce</h2>
+      <button class="btn" id="btnSeed" type="button">Začít z oválu</button>
+      <button class="btn" id="btnClear" type="button">Smazat vše</button>
+    </div>
+    <div class="sec">
+      <h2>Export do hry</h2>
+      <button class="btn primary" id="btnCopy" type="button" disabled>Zkopírovat JS blok</button>
+      <button class="btn" id="btnDl" type="button" disabled>Stáhnout .track.js</button>
+      <div class="note">Výstup je stejný formát jako z make_track.py — vlož ho do <kbd>TRACKS { … }</kbd> ve hře. Navíc obsahuje pole <kbd>gravel</kbd>, <kbd>markers</kbd> a <kbd>gridCars</kbd>, pokud je použiješ.</div>
+    </div>
+  </aside>
+</main>
+<script>
+"use strict";
+/* ═══════════════════ stav ═══════════════════ */
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+let ctrl = [];                 // řídicí body osy (uložené souřadnice)
+let closed = false;            // okruh je uzavřen (modulární kreslení)
+let gravel = [];               // štěrkové zóny [{pts:[...]}]
+let gravelDraft = null;        // rozkreslená zóna
+let markers = [];              // bóje [{x,y}|{lat,lng}]
+let startFrac = 0;             // pozice startovní čáry (0..1 podél osy)
+let startManual = false;
+let gridFrac = null;           // pozice prvního pole gridu (0..1)
+let gridManual = false;
+let tool = 'track';            // track | gravel | marker | start | pan
+let undoStack = [];
+let dragIdx = -1, dragMoved = false, dragMarker = -1, dragHandle = null;
+let bgImg = null, bgScale = 1, bgOff = {x:0,y:0}, bgDrag = null;
+let axis = [];                 // vygenerovaná osa (uniformní body, screen souřadnice)
+let corners = [];              // úseky zatáček [{a,b,side}]
+let bridges = [];              // křížení [{i,j,x,y}]
+let animT = 0;
+
+const $ = id => document.getElementById(id);
+const inName=$('inName'), inKey=$('inKey'), inLen=$('inLen'), inPts=$('inPts'),
+      inSize=$('inSize'), inSmooth=$('inSmooth'), inOp=$('inOp'), inGrid=$('inGrid');
+let clockwise = true;
+
+/* ═══════════════════ mapa OSM ═══════════════════ */
+let mapMode=false, map=null, realLenM=0;
+function S(pt){ // uložený bod -> souřadnice na obrazovce
+  if(mapMode && pt.lat!==undefined){
+    const q=map.latLngToContainerPoint([pt.lat,pt.lng]);
+    return {x:q.x, y:q.y};
+  }
+  return pt;
+}
+function F(xy){ // souřadnice na obrazovce -> uložený bod
+  if(mapMode){
+    const ll=map.containerPointToLatLng(L.point(xy.x, xy.y));
+    return {lat:ll.lat, lng:ll.lng};
+  }
+  return xy;
+}
+function makeProj(latlngs){ // sdílená projekce lat/lng -> lokální metry
+  const lat0=latlngs.reduce((s,p)=>s+p.lat,0)/latlngs.length;
+  const lon0=latlngs.reduce((s,p)=>s+p.lng,0)/latlngs.length;
+  const k=Math.cos(lat0*Math.PI/180), R=6371000;
+  return p=>({
+    x:(p.lng-lon0)*Math.PI/180*R*k,
+    y:-(p.lat-lat0)*Math.PI/180*R
+  });
+}
+function initMap(){
+  map=L.map('map',{zoomControl:true, attributionControl:true})
+       .setView([50.087,14.42], 6);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{
+    maxZoom:19,
+    attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+  }).addTo(map);
+  map.on('move zoom', ()=>{ if(mapMode) rebuild(); });
+}
+$('btnMap').onclick=()=>{
+  mapMode=!mapMode;
+  if(mapMode && !map){ initMap(); }
+  if(map){
+    if(mapMode) map.invalidateSize();
+    const conv=p=>{
+      const s = p.lat!==undefined
+        ? {x:map.latLngToContainerPoint([p.lat,p.lng]).x, y:map.latLngToContainerPoint([p.lat,p.lng]).y}
+        : p;
+      if(mapMode){ const ll=map.containerPointToLatLng(L.point(s.x,s.y)); return {lat:ll.lat,lng:ll.lng}; }
+      return s;
+    };
+    ctrl=ctrl.map(conv);
+    markers=markers.map(conv);
+    gravel=gravel.map(z=>({pts:z.pts.map(conv)}));
+  }
+  $('map').style.display=mapMode?'block':'none';
+  $('tPan').style.display=mapMode?'flex':'none';
+  $('mapSearchRow').style.display=mapMode?'block':'none';
+  $('btnMap').textContent=mapMode?'Vypnout mapový podklad':'Zapnout mapový podklad';
+  inLen.disabled=mapMode;
+  if(mapMode){ map.invalidateSize(); setTool(ctrl.length?'track':'pan'); toast('Najdi okruh a obtáhni ho body'); }
+  else{ if(tool==='pan') setTool('track'); cv.style.pointerEvents='auto'; }
+  rebuild();
+};
+$('btnSearch').onclick=searchPlace;
+$('inSearch').addEventListener('keydown', e=>{ if(e.key==='Enter') searchPlace(); });
+async function searchPlace(){
+  const q=$('inSearch').value.trim(); if(!q||!map) return;
+  toast('Hledám „'+q+'"…');
+  try{
+    const r=await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&q='+encodeURIComponent(q));
+    const j=await r.json();
+    if(!j.length){ toast('Nenalezeno — zkus přesnější/anglický název'); return; }
+    map.flyTo([+j[0].lat,+j[0].lon], 15, {duration:1.2});
+    toast(j[0].display_name.split(',').slice(0,2).join(','));
+  }catch(e){ toast('Vyhledávání selhalo — zkontroluj připojení'); }
+}
+
+/* ═══════════════════ nástroje ═══════════════════ */
+const TOOLS={track:'tTrack', gravel:'tGravel', marker:'tMarker', start:'tStart', pan:'tPan'};
+function setTool(t){
+  tool=t;
+  for(const k in TOOLS) $(TOOLS[k]).classList.toggle('on', k===t);
+  cv.style.pointerEvents = t==='pan' ? 'none' : 'auto';
+  cv.style.cursor = t==='gravel' ? 'cell' : t==='start' ? 'grab' : 'crosshair';
+  gravelDraft=null;
+  draw();
+}
+for(const k in TOOLS) $(TOOLS[k]).onclick=()=>setTool(k);
+
+/* ═══════════════════ geometrie ═══════════════════ */
+function catmullRom(p, samplesPerSeg, open){
+  const n = p.length, out = [];
+  if(n < 3) return p.slice();
+  const segs = open ? n-1 : n;
+  for(let i=0;i<segs;i++){
+    const idx=j=> open ? Math.max(0, Math.min(n-1, j)) : ((j%n)+n)%n;
+    const p0=p[idx(i-1)], p1=p[idx(i)], p2=p[idx(i+1)], p3=p[idx(i+2)];
+    for(let s=0;s<samplesPerSeg;s++){
+      const t=s/samplesPerSeg, t2=t*t, t3=t2*t;
+      out.push({
+        x:0.5*((2*p1.x)+(-p0.x+p2.x)*t+(2*p0.x-5*p1.x+4*p2.x-p3.x)*t2+(-p0.x+3*p1.x-3*p2.x+p3.x)*t3),
+        y:0.5*((2*p1.y)+(-p0.y+p2.y)*t+(2*p0.y-5*p1.y+4*p2.y-p3.y)*t2+(-p0.y+3*p1.y-3*p2.y+p3.y)*t3)
+      });
+    }
+  }
+  if(open) out.push({x:p[n-1].x,y:p[n-1].y});
+  return out;
+}
+function polyLen(p){
+  let L=0;
+  for(let i=0;i<p.length;i++){
+    const a=p[i], b=p[(i+1)%p.length];
+    L+=Math.hypot(b.x-a.x,b.y-a.y);
+  }
+  return L;
+}
+function resampleClosed(p, n){
+  const m=p.length, d=[0];
+  for(let i=0;i<m;i++){
+    const a=p[i], b=p[(i+1)%m];
+    d.push(d[i]+Math.hypot(b.x-a.x,b.y-a.y));
+  }
+  const total=d[m], out=[]; let j=0;
+  for(let i=0;i<n;i++){
+    const t=total*i/n;
+    while(d[j+1]<t) j++;
+    const a=p[j%m], b=p[(j+1)%m], seg=d[j+1]-d[j];
+    const f=seg>0?(t-d[j])/seg:0;
+    out.push({x:a.x+(b.x-a.x)*f, y:a.y+(b.y-a.y)*f});
+  }
+  return out;
+}
+function smoothClosed(p, passes, win){
+  const n=p.length, half=win>>1;
+  for(let pass=0;pass<passes;pass++){
+    const np=[];
+    for(let i=0;i<n;i++){
+      let sx=0, sy=0;
+      for(let k=-half;k<=half;k++){
+        const q=p[(i+k+n)%n]; sx+=q.x; sy+=q.y;
+      }
+      np.push({x:sx/win, y:sy/win});
+    }
+    p=np;
+  }
+  return p;
+}
+function signedArea(p){
+  let a=0;
+  for(let i=0;i<p.length;i++){
+    const u=p[i], v=p[(i+1)%p.length];
+    a+=u.x*v.y-v.x*u.y;
+  }
+  return a;
+}
+function ensureDir(p, cw){
+  return ((signedArea(p)>0)===cw) ? p : p.slice().reverse();
+}
+function rotateStartToStraight(p){
+  const n=p.length, win=Math.max(8, n/40|0);
+  let bestI=0, best=Infinity;
+  for(let i=0;i<n;i++){
+    let bend=0;
+    for(let k=0;k<win;k++){
+      const a=p[(i+k)%n], b=p[(i+k+1)%n], c=p[(i+k+2)%n];
+      const v1x=b.x-a.x, v1y=b.y-a.y, v2x=c.x-b.x, v2y=c.y-b.y;
+      bend+=Math.abs(Math.atan2(v1x*v2y-v1y*v2x, v1x*v2x+v1y*v2y));
+    }
+    if(bend<best){best=bend; bestI=i;}
+  }
+  const s=(bestI+(win>>1))%n;
+  return p.slice(s).concat(p.slice(0,s));
+}
+function turnAngles(p){
+  const n=p.length, ang=new Array(n);
+  for(let i=0;i<n;i++){
+    const a=p[(i-1+n)%n], b=p[i], c=p[(i+1)%n];
+    const v1x=b.x-a.x, v1y=b.y-a.y, v2x=c.x-b.x, v2y=c.y-b.y;
+    ang[i]=Math.atan2(v1x*v2y-v1y*v2x, v1x*v2x+v1y*v2y);
+  }
+  const sm=new Array(n);
+  for(let i=0;i<n;i++) sm[i]=(ang[(i-1+n)%n]+ang[i]+ang[(i+1)%n])/3;
+  return sm;
+}
+function detectCorners(p){
+  const n=p.length, sm=turnAngles(p);
+  const thr=2.2*Math.PI*2/n;
+  const zones=[]; let open=null;
+  const push=(a,b)=>{
+    let sum=0;
+    for(let i=a;i<=b;i++) sum+=sm[((i%n)+n)%n];
+    zones.push({a,b,side:sum>=0?1:-1});
+  };
+  for(let i=0;i<n;i++){
+    if(Math.abs(sm[i])>thr){ if(open===null) open=i; }
+    else if(open!==null){ if(i-open>=3) push(open,i-1); open=null; }
+  }
+  if(open!==null){
+    if(zones.length && zones[0].a===0){
+      const z0=zones.shift();
+      push(open-n, z0.b);
+    } else push(open,n-1);
+  }
+  return zones;
+}
+function segInt(a,b,c,d){
+  const rx=b.x-a.x, ry=b.y-a.y, sx=d.x-c.x, sy=d.y-c.y;
+  const den=rx*sy-ry*sx;
+  if(Math.abs(den)<1e-9) return null;
+  const t=((c.x-a.x)*sy-(c.y-a.y)*sx)/den;
+  const u=((c.x-a.x)*ry-(c.y-a.y)*rx)/den;
+  if(t<=0||t>=1||u<=0||u>=1) return null;
+  return {x:a.x+t*rx, y:a.y+t*ry};
+}
+function findBridges(p){
+  const n=p.length, gap=Math.max(6, n*0.04|0), out=[];
+  for(let i=0;i<n;i++){
+    const a=p[i], b=p[(i+1)%n];
+    for(let j=i+gap;j<n;j++){
+      if(i<gap && j>=n-gap) continue; // sousedství přes šev
+      const hit=segInt(a,b,p[j],p[(j+1)%n]);
+      if(hit) out.push({i,j,x:hit.x,y:hit.y});
+    }
+  }
+  return out;
+}
+function normalAt(p,i){
+  const n=p.length;
+  const a=p[(i-1+n)%n], b=p[(i+1)%n];
+  let tx=b.x-a.x, ty=b.y-a.y;
+  const l=Math.hypot(tx,ty)||1;
+  tx/=l; ty/=l;
+  return {tx, ty, nx:-ty, ny:tx}; // levá normála
+}
+function rebuild(){
+  if(!closed || ctrl.length<3){
+    axis=[]; corners=[]; bridges=[]; realLenM=0;
+    refreshUI(); draw(); return;
+  }
+  const sc = ctrl.map(S);
+  let p = catmullRom(sc, 24, false);
+  p = resampleClosed(p, Math.max(+inPts.value*2, 600));
+  const sm = +inSmooth.value;
+  if(sm>0) p = smoothClosed(p, sm, 5);
+  p = resampleClosed(p, Math.max(60, +inPts.value|0));
+  p = ensureDir(p, clockwise);
+  p = rotateStartToStraight(p);
+  axis = p;
+  corners = detectCorners(p);
+  bridges = findBridges(p);
+  realLenM = mapMode ? polyLen(exportAxis()) : 0;
+  refreshUI(); draw();
+}
+function exportAxis(){
+  if(mapMode && ctrl.length>=3 && ctrl[0].lat!==undefined){
+    const proj=makeProj(ctrl);
+    let p = catmullRom(ctrl.map(proj), 24, false);
+    p = resampleClosed(p, Math.max(+inPts.value*2, 600));
+    const sm = +inSmooth.value;
+    if(sm>0) p = smoothClosed(p, sm, 5);
+    p = resampleClosed(p, Math.max(60, +inPts.value|0));
+    p = ensureDir(p, clockwise);
+    p = rotateStartToStraight(p);
+    return p;
+  }
+  return axis;
+}
+function startIdxOf(n){ return ((Math.round(startFrac*n)%n)+n)%n; }
+function gridIdxOf(n, slotStep){
+  if(gridManual && gridFrac!==null) return ((Math.round(gridFrac*n)%n)+n)%n;
+  return ((startIdxOf(n)-slotStep*2)%n+n)%n;
+}
+
+/* ═══════════════════ export ═══════════════════ */
+function slugify(s){
+  return s.normalize('NFKD').replace(/[\u0300-\u036f]/g,'')
+          .replace(/[^a-zA-Z0-9]+/g,'_').replace(/^_+|_+$/g,'').toLowerCase() || 'track';
+}
+function computeTransform(src){
+  const size=+inSize.value||4000;
+  let minx=Infinity,maxx=-Infinity,miny=Infinity,maxy=-Infinity;
+  for(const p of src){
+    if(p.x<minx)minx=p.x; if(p.x>maxx)maxx=p.x;
+    if(p.y<miny)miny=p.y; if(p.y>maxy)maxy=p.y;
+  }
+  const s=size/Math.max(maxx-minx, maxy-miny, 1e-9);
+  return {s, cx:(minx+maxx)/2, cy:(miny+maxy)/2};
+}
+function applyT(p,T){ return {x:(p.x-T.cx)*T.s, y:(p.y-T.cy)*T.s}; }
+function exportAll(){
+  const src=exportAxis();
+  const n=src.length, si=startIdxOf(n);
+  const rot=src.slice(si).concat(src.slice(0,si)); // start = index 0
+  const T=computeTransform(rot);
+  const pts=rot.map(p=>applyT(p,T));
+  let gz=[], mk=[];
+  if(mapMode && ctrl.length && ctrl[0].lat!==undefined){
+    const proj=makeProj(ctrl);
+    gz=gravel.map(z=>z.pts.map(p=>applyT(proj(p),T)));
+    mk=markers.map(p=>applyT(proj(p),T));
+  }else{
+    gz=gravel.map(z=>z.pts.map(p=>applyT(p,T)));
+    mk=markers.map(p=>applyT(p,T));
+  }
+  return {pts, gz, mk};
+}
+function fmtPts(pts, indent){
+  const rows=[];
+  for(let i=0;i<pts.length;i+=6){
+    rows.push(indent+pts.slice(i,i+6).map(p=>`[${p.x.toFixed(1)},${p.y.toFixed(1)}]`).join(','));
+  }
+  return rows.join(',\n');
+}
+function buildJS(){
+  const name=inName.value.trim()||'Můj okruh';
+  const key=slugify(inKey.value.trim()||name);
+  const lenM=mapMode&&realLenM ? Math.round(realLenM) : Math.round((+inLen.value||4)*1000);
+  const {pts, gz, mk}=exportAll();
+  let extra='';
+  if(gz.length){
+    extra+=`    gravel: [\n`+gz.map(z=>`      [\n${fmtPts(z,'        ')}\n      ]`).join(',\n')+`\n    ],\n`;
+  }
+  if(mk.length){
+    extra+=`    markers: [\n${fmtPts(mk,'      ')}\n    ],\n`;
+  }
+  extra+=`    gridCars: ${Math.max(2,+inGrid.value|0)},\n`;
+  return `  // ── ${name} — vytvořeno v TRACK LAB editoru${mapMode?' (obtaženo z OpenStreetMap)':''}\n`+
+         `  // délka: ${(lenM/1000).toFixed(3)} km, bodů: ${pts.length}, zatáček: ${corners.length}, mostů: ${bridges.length}\n`+
+         `  ${key}: {\n`+
+         `    name: ${JSON.stringify(name)},\n`+
+         `    length: ${lenM},\n`+
+         `    dense: true,\n`+
+         extra+
+         `    points: [\n${fmtPts(pts,'      ')}\n    ]\n`+
+         `  },\n`;
+}
+function toast(msg){
+  const t=$('toast'); t.textContent=msg; t.classList.add('show');
+  clearTimeout(t._h); t._h=setTimeout(()=>t.classList.remove('show'), 2200);
+}
+$('btnCopy').onclick=async()=>{
+  try{ await navigator.clipboard.writeText(buildJS()); toast('JS blok zkopírován — vlož do TRACKS ve hře'); }
+  catch(e){
+    const ta=document.createElement('textarea'); ta.value=buildJS();
+    document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove();
+    toast('JS blok zkopírován');
+  }
+};
+$('btnDl').onclick=()=>{
+  const key=slugify(inKey.value.trim()||inName.value);
+  const blob=new Blob([buildJS()],{type:'text/javascript'});
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(blob); a.download=key+'.track.js'; a.click();
+  URL.revokeObjectURL(a.href);
+  toast('Soubor stažen: '+key+'.track.js');
+};
+
+/* ═══════════════════ undo ═══════════════════ */
+function snapshot(){
+  return JSON.stringify({ctrl,closed,gravel,markers,startFrac,startManual,gridFrac,gridManual});
+}
+function pushUndo(){ undoStack.push(snapshot()); if(undoStack.length>150) undoStack.shift(); }
+function popUndo(){
+  if(!undoStack.length) return;
+  const s=JSON.parse(undoStack.pop());
+  ctrl=s.ctrl; closed=s.closed; gravel=s.gravel; markers=s.markers;
+  startFrac=s.startFrac; startManual=s.startManual; gridFrac=s.gridFrac; gridManual=s.gridManual;
+  gravelDraft=null; rebuild();
+}
+
+/* ═══════════════════ interakce ═══════════════════ */
+function canvasPos(e){
+  const r=cv.getBoundingClientRect();
+  return {x:e.clientX-r.left, y:e.clientY-r.top};
+}
+function hitCtrl(p){
+  for(let i=ctrl.length-1;i>=0;i--){
+    const s=S(ctrl[i]);
+    if(Math.hypot(s.x-p.x, s.y-p.y)<11) return i;
+  }
+  return -1;
+}
+function hitMarker(p){
+  for(let i=markers.length-1;i>=0;i--){
+    const s=S(markers[i]);
+    if(Math.hypot(s.x-p.x, s.y-p.y)<13) return i;
+  }
+  return -1;
+}
+function pointInPoly(p, poly){
+  let inside=false;
+  for(let i=0,j=poly.length-1;i<poly.length;j=i++){
+    const a=poly[i], b=poly[j];
+    if(((a.y>p.y)!==(b.y>p.y)) && (p.x < (b.x-a.x)*(p.y-a.y)/(b.y-a.y)+a.x)) inside=!inside;
+  }
+  return inside;
+}
+function hitGravel(p){
+  for(let i=gravel.length-1;i>=0;i--){
+    if(pointInPoly(p, gravel[i].pts.map(S))) return i;
+  }
+  return -1;
+}
+function nearestAxisIdx(p){
+  let bi=-1, bd=Infinity;
+  for(let i=0;i<axis.length;i++){
+    const d=Math.hypot(axis[i].x-p.x, axis[i].y-p.y);
+    if(d<bd){bd=d; bi=i;}
+  }
+  return {i:bi, d:bd};
+}
+function nearestSegOnAxis(p){
+  if(axis.length<2 || ctrl.length<3) return -1;
+  const {d}=nearestAxisIdx(p);
+  if(d>26) return -1;
+  let bi=0, bd=Infinity;
+  for(let i=0;i<ctrl.length;i++){
+    const a=S(ctrl[i]), b=S(ctrl[(i+1)%ctrl.length]);
+    const mx=(a.x+b.x)/2, my=(a.y+b.y)/2;
+    const dd=Math.hypot(mx-p.x,my-p.y);
+    if(dd<bd){bd=dd; bi=i;}
+  }
+  return bi;
+}
+function trackWidth(){
+  const r=cv.getBoundingClientRect();
+  return Math.max(14, Math.min(r.width,r.height)*0.052);
+}
+function handlePositions(){
+  if(axis.length<3) return null;
+  const n=axis.length, W=trackWidth();
+  const avgSeg=polyLen(axis)/n;
+  const slotStep=Math.max(3, Math.round(1.15*W/avgSeg));
+  const si=startIdxOf(n), gi=gridIdxOf(n, slotStep);
+  const ns=normalAt(axis,si), ng=normalAt(axis,gi);
+  return {
+    n, W, avgSeg, slotStep, si, gi,
+    sPos:{x:axis[si].x+ns.nx*W*1.15, y:axis[si].y+ns.ny*W*1.15},
+    gPos:{x:axis[gi].x-ng.nx*W*1.15, y:axis[gi].y-ng.ny*W*1.15}
+  };
+}
+let mapPan=null, closedHintShown=false;
+cv.addEventListener('pointerdown', e=>{
+  if(e.button===2) return;
+  const p=canvasPos(e);
+  if(e.shiftKey){
+    if(mapMode){ mapPan={x:p.x,y:p.y}; cv.setPointerCapture(e.pointerId); return; }
+    if(bgImg){ bgDrag={x:p.x-bgOff.x, y:p.y-bgOff.y}; return; }
+  }
+  if(tool==='track'){
+    const hi=hitCtrl(p);
+    if(!closed){
+      // modulární kreslení: klik na první bod (při ≥3 bodech) uzavře okruh
+      if(hi===0 && ctrl.length>=3){ pushUndo(); closed=true; toast('Okruh uzavřen — body dál můžeš tahat a mazat'); rebuild(); return; }
+      if(hi>=0){ pushUndo(); dragIdx=hi; dragMoved=false; cv.setPointerCapture(e.pointerId); return; }
+      pushUndo(); ctrl.push(F(p)); draw(); refreshUI(); return;
+    }
+    if(hi>=0){ pushUndo(); dragIdx=hi; dragMoved=false; cv.setPointerCapture(e.pointerId); return; }
+    const seg=nearestSegOnAxis(p);
+    if(seg>=0){ pushUndo(); ctrl.splice(seg+1, 0, F(p)); rebuild(); }
+    else if(!closedHintShown){ closedHintShown=true; toast('Okruh je uzavřený — nový bod přidáš klikem přímo na trať'); }
+    return;
+  }
+  if(tool==='gravel'){
+    pushUndo();
+    gravelDraft=[F(p)];
+    cv.setPointerCapture(e.pointerId);
+    return;
+  }
+  if(tool==='marker'){
+    const mi=hitMarker(p);
+    if(mi>=0){ pushUndo(); dragMarker=mi; cv.setPointerCapture(e.pointerId); return; }
+    pushUndo(); markers.push(F(p)); refreshUI(); draw(); return;
+  }
+  if(tool==='start'){
+    const h=handlePositions();
+    if(!h){ toast('Nejdřív uzavři okruh'); return; }
+    if(Math.hypot(h.sPos.x-p.x, h.sPos.y-p.y)<16){ pushUndo(); dragHandle='start'; cv.setPointerCapture(e.pointerId); cv.style.cursor='grabbing'; return; }
+    if(Math.hypot(h.gPos.x-p.x, h.gPos.y-p.y)<16){ pushUndo(); dragHandle='grid'; cv.setPointerCapture(e.pointerId); cv.style.cursor='grabbing'; return; }
+    toast('Chytni úchyt S (start) nebo G (grid) vedle trati');
+    return;
+  }
+});
+cv.addEventListener('pointermove', e=>{
+  const p=canvasPos(e);
+  if(mapPan){ map.panBy([mapPan.x-p.x, mapPan.y-p.y], {animate:false}); mapPan={x:p.x,y:p.y}; return; }
+  if(bgDrag){ bgOff={x:p.x-bgDrag.x, y:p.y-bgDrag.y}; draw(); return; }
+  if(gravelDraft){
+    const last=S(gravelDraft[gravelDraft.length-1]);
+    if(Math.hypot(last.x-p.x,last.y-p.y)>4){ gravelDraft.push(F(p)); draw(); }
+    return;
+  }
+  if(dragMarker>=0){ markers[dragMarker]=F(p); draw(); return; }
+  if(dragHandle){
+    const {i}=nearestAxisIdx(p);
+    if(i>=0){
+      const frac=i/axis.length;
+      if(dragHandle==='start'){ startFrac=frac; startManual=true; }
+      else { gridFrac=frac; gridManual=true; }
+      draw();
+    }
+    return;
+  }
+  if(dragIdx<0){
+    // hover na prvním bodě při otevřeném kreslení -> chip
+    const chip=$('closeChip');
+    if(tool==='track' && !closed && ctrl.length>=3){
+      const s=S(ctrl[0]);
+      const near=Math.hypot(s.x-p.x,s.y-p.y)<14;
+      chip.style.display=near?'block':'none';
+      if(near){ chip.style.left=s.x+'px'; chip.style.top=s.y+'px'; }
+    }else chip.style.display='none';
+    return;
+  }
+  dragMoved=true;
+  ctrl[dragIdx]=F(p);
+  if(closed) rebuild(); else { draw(); }
+});
+window.addEventListener('pointerup', ()=>{
+  if(gravelDraft){
+    if(gravelDraft.length>=3){
+      const sp=gravelDraft.map(S);
+      let minx=1e9,maxx=-1e9,miny=1e9,maxy=-1e9;
+      for(const q of sp){ minx=Math.min(minx,q.x); maxx=Math.max(maxx,q.x); miny=Math.min(miny,q.y); maxy=Math.max(maxy,q.y); }
+      if(maxx-minx>10 || maxy-miny>10){ gravel.push({pts:gravelDraft}); toast('Štěrková zóna přidána'); }
+      else undoStack.pop();
+    } else undoStack.pop();
+    gravelDraft=null; refreshUI(); draw();
+  }
+  if(dragIdx>=0 && !dragMoved) undoStack.pop(); // klik bez pohybu = žádná změna
+  dragIdx=-1; dragMarker=-1; bgDrag=null; mapPan=null;
+  if(dragHandle){ dragHandle=null; cv.style.cursor='grab'; }
+});
+cv.addEventListener('dblclick', e=>{
+  const p=canvasPos(e);
+  if(tool==='track'){
+    const i=hitCtrl(p);
+    if(i>=0){ pushUndo(); ctrl.splice(i,1); if(ctrl.length<3) closed=false; rebuild(); }
+  }else if(tool==='marker'){
+    const i=hitMarker(p);
+    if(i>=0){ pushUndo(); markers.splice(i,1); refreshUI(); draw(); }
+  }else if(tool==='gravel'){
+    const i=hitGravel(p);
+    if(i>=0){ pushUndo(); gravel.splice(i,1); refreshUI(); draw(); }
+  }
+});
+cv.addEventListener('contextmenu', e=>{
+  e.preventDefault();
+  const p=canvasPos(e);
+  if(tool==='track'){
+    const i=hitCtrl(p);
+    if(i>=0){ pushUndo(); ctrl.splice(i,1); if(ctrl.length<3) closed=false; rebuild(); return; }
+  }
+  const mi=hitMarker(p);
+  if(mi>=0 && (tool==='marker'||tool==='track')){ pushUndo(); markers.splice(mi,1); refreshUI(); draw(); return; }
+  const gi=hitGravel(p);
+  if(gi>=0){ pushUndo(); gravel.splice(gi,1); refreshUI(); draw(); }
+});
+cv.addEventListener('wheel', e=>{
+  if(mapMode){
+    e.preventDefault();
+    const p=canvasPos(e);
+    map.setZoomAround(L.point(p.x,p.y), map.getZoom()+(e.deltaY<0?1:-1));
+    return;
+  }
+  if(!bgImg) return;
+  e.preventDefault();
+  const p=canvasPos(e), f=e.deltaY<0?1.08:1/1.08;
+  bgOff.x=p.x-(p.x-bgOff.x)*f; bgOff.y=p.y-(p.y-bgOff.y)*f;
+  bgScale*=f; draw();
+},{passive:false});
+window.addEventListener('keydown', e=>{
+  if(e.target.tagName==='INPUT') return;
+  if((e.ctrlKey||e.metaKey) && e.key.toLowerCase()==='z'){ e.preventDefault(); popUndo(); return; }
+  if(e.key==='Enter' && tool==='track' && !closed && ctrl.length>=3){
+    pushUndo(); closed=true; $('closeChip').style.display='none';
+    toast('Okruh uzavřen'); rebuild(); return;
+  }
+  if(e.key==='Backspace' && tool==='track' && !closed && ctrl.length){
+    e.preventDefault(); pushUndo(); ctrl.pop(); draw(); refreshUI(); return;
+  }
+  if(e.key==='Escape' && gravelDraft){ gravelDraft=null; undoStack.pop(); draw(); return; }
+  const km={'1':'track','2':'gravel','3':'marker','4':'start','5':'pan'};
+  if(km[e.key]){ if(e.key==='5'&&!mapMode) return; setTool(km[e.key]); }
+});
+inName.addEventListener('input', ()=>{ inKey.value=slugify(inName.value); });
+[inPts,inSmooth,inSize,inLen].forEach(el=>el.addEventListener('input', rebuild));
+inGrid.addEventListener('input', draw);
+$('dirCW').onclick=()=>{ clockwise=true; $('dirCW').classList.add('on'); $('dirCCW').classList.remove('on'); rebuild(); };
+$('dirCCW').onclick=()=>{ clockwise=false; $('dirCCW').classList.add('on'); $('dirCW').classList.remove('on'); rebuild(); };
+$('btnClear').onclick=()=>{
+  if(!ctrl.length && !gravel.length && !markers.length) return;
+  pushUndo(); ctrl=[]; closed=false; gravel=[]; markers=[];
+  startFrac=0; startManual=false; gridFrac=null; gridManual=false;
+  rebuild();
+};
+$('btnClearGravel').onclick=()=>{ if(!gravel.length) return; pushUndo(); gravel=[]; refreshUI(); draw(); };
+$('btnClearMarkers').onclick=()=>{ if(!markers.length) return; pushUndo(); markers=[]; refreshUI(); draw(); };
+$('btnAutoStart').onclick=()=>{
+  pushUndo(); startFrac=0; startManual=false; gridFrac=null; gridManual=false;
+  toast('Start i grid vráceny na automatickou pozici'); draw();
+};
+$('btnSeed').onclick=()=>{
+  pushUndo();
+  const r=cv.getBoundingClientRect(), cx=r.width/2, cy=r.height/2;
+  const rx=Math.min(r.width,r.height)*0.32, ry=rx*0.62;
+  ctrl=[];
+  for(let i=0;i<8;i++){
+    const t=Math.PI*2*i/8;
+    ctrl.push(F({x:cx+rx*Math.cos(t), y:cy+ry*Math.sin(t)}));
+  }
+  closed=true;
+  if(mapMode) setTool('track');
+  rebuild();
+};
+$('btnImg').onclick=()=>$('file').click();
+$('file').addEventListener('change', e=>{
+  const f=e.target.files[0]; if(!f) return;
+  const img=new Image();
+  img.onload=()=>{
+    bgImg=img;
+    const r=cv.getBoundingClientRect();
+    bgScale=Math.min(r.width/img.width, r.height/img.height)*0.92;
+    bgOff={x:(r.width-img.width*bgScale)/2, y:(r.height-img.height*bgScale)/2};
+    $('opRow').style.display='flex';
+    draw();
+  };
+  img.src=URL.createObjectURL(f);
+});
+inOp.addEventListener('input', draw);
+
+/* ═══════════════════ kreslení ═══════════════════ */
+let gcv=document.createElement('canvas'), gctx=gcv.getContext('2d');
+const sandPattern=(()=>{ // dlaždice písku se zrny
+  const c=document.createElement('canvas'); c.width=c.height=28;
+  const g=c.getContext('2d');
+  g.fillStyle='#b9a06a'; g.fillRect(0,0,28,28);
+  const rnd=(seed=>()=> (seed=(seed*16807)%2147483647)/2147483647)(1234);
+  for(let i=0;i<26;i++){
+    g.fillStyle=rnd()>0.5?'rgba(90,74,42,0.5)':'rgba(233,216,168,0.55)';
+    const s=rnd()>0.8?2:1.3;
+    g.beginPath(); g.arc(rnd()*28, rnd()*28, s, 0, Math.PI*2); g.fill();
+  }
+  return ctx.createPattern(c,'repeat');
+})();
+function resize(){
+  const r=cv.parentElement.getBoundingClientRect(), dpr=window.devicePixelRatio||1;
+  cv.width=r.width*dpr; cv.height=r.height*dpr;
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  gcv.width=cv.width; gcv.height=cv.height;
+  gctx.setTransform(dpr,0,0,dpr,0,0);
+  draw();
+}
+window.addEventListener('resize', resize);
+function pathFrom(c, p, close=true){
+  c.beginPath();
+  c.moveTo(p[0].x,p[0].y);
+  for(let i=1;i<p.length;i++) c.lineTo(p[i].x,p[i].y);
+  if(close) c.closePath();
+}
+function wrapSlice(p, a, b){ // body a..b včetně, přes šev
+  const n=p.length, out=[];
+  for(let i=a;i<=b;i++) out.push(p[((i%n)+n)%n]);
+  return out;
+}
+function drawGravelLayer(r, W){
+  if(!gravel.length && !gravelDraft) return;
+  gctx.clearRect(0,0,r.width,r.height);
+  gctx.save();
+  gctx.fillStyle=sandPattern;
+  gctx.strokeStyle='rgba(70,58,32,0.8)';
+  gctx.lineWidth=2;
+  for(const z of gravel){
+    const sp=z.pts.map(S);
+    if(sp.length<3) continue;
+    pathFrom(gctx, sp);
+    gctx.fill(); gctx.stroke();
+  }
+  // ořez: štěrk nikdy nesmí ležet na asfaltu (koridor s malou rezervou)
+  if(axis.length>2){
+    gctx.globalCompositeOperation='destination-out';
+    pathFrom(gctx, axis);
+    gctx.lineWidth=W*1.28; gctx.lineJoin='round'; gctx.strokeStyle='#000';
+    gctx.stroke();
+    gctx.globalCompositeOperation='source-over';
+  }
+  gctx.restore();
+  ctx.save();
+  if(mapMode) ctx.globalAlpha=0.8;
+  ctx.drawImage(gcv, 0, 0, r.width, r.height);
+  ctx.restore();
+  // rozpracovaná zóna — čárkovaný obrys
+  if(gravelDraft && gravelDraft.length>1){
+    const sp=gravelDraft.map(S);
+    ctx.save();
+    ctx.strokeStyle='var(--sand)'; ctx.strokeStyle='#d8c48e';
+    ctx.setLineDash([6,5]); ctx.lineWidth=1.6;
+    pathFrom(ctx, sp, false); ctx.stroke();
+    ctx.restore();
+  }
+}
+function drawKerbs(W){
+  // obrubníky na VNITŘNÍ hraně zatáčky (apex), ne uprostřed trati
+  const kerbW=W*0.18, off=W/2-kerbW/2;
+  for(const z of corners){
+    const seg=wrapSlice(axis, z.a, z.b);
+    if(seg.length<2) continue;
+    const n=axis.length;
+    const pts=[];
+    for(let k=0;k<seg.length;k++){
+      const gi=((z.a+k)%n+n)%n;
+      const nn=normalAt(axis, gi);
+      pts.push({x:seg[k].x+nn.nx*off*z.side, y:seg[k].y+nn.ny*off*z.side});
+    }
+    ctx.save();
+    ctx.lineWidth=kerbW; ctx.lineCap='butt';
+    ctx.strokeStyle='#e63946'; ctx.setLineDash([9,9]);
+    pathFrom(ctx, pts, false); ctx.stroke();
+    ctx.strokeStyle='#e8ecf4'; ctx.lineDashOffset=9;
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+function drawStartAndGrid(W){
+  const h=handlePositions(); if(!h) return;
+  const {n, si, gi, slotStep}=h;
+  // startovní čára (šachovnice kolmo na trať)
+  const s=axis[si], s2=axis[(si+1)%n];
+  const ang=Math.atan2(s2.y-s.y, s2.x-s.x)+Math.PI/2;
+  ctx.save();
+  ctx.translate(s.x,s.y); ctx.rotate(ang);
+  for(let i=-3;i<3;i++){
+    for(let j=0;j<2;j++){
+      ctx.fillStyle=(i+j)%2===0?'#e8ecf4':'#10141b';
+      ctx.fillRect(i*W/6, -W/2+j*W/2, W/6, W/2);
+    }
+  }
+  ctx.restore();
+  // grid — startovní pole (⊔ otevřené ve směru jízdy)
+  const cars=Math.max(2, +inGrid.value|0);
+  const slotL=W*0.62, slotW=W*0.34;
+  ctx.save();
+  ctx.strokeStyle='rgba(232,236,244,0.85)'; ctx.lineWidth=2; ctx.lineCap='butt';
+  for(let g=0; g<cars; g++){
+    const idx=((gi - Math.round(g*slotStep*0.85))%n+n)%n;
+    const side=(g%2===0)?1:-1;
+    const nn=normalAt(axis, idx);
+    const px=axis[idx].x+nn.nx*W*0.22*side, py=axis[idx].y+nn.ny*W*0.22*side;
+    const th=Math.atan2(nn.ty, nn.tx);
+    ctx.save();
+    ctx.translate(px,py); ctx.rotate(th);
+    ctx.beginPath();
+    ctx.moveTo(-slotL/2,-slotW/2); ctx.lineTo(-slotL/2, slotW/2);       // zadní čára
+    ctx.moveTo(-slotL/2,-slotW/2); ctx.lineTo(-slotL/2+slotL*0.4,-slotW/2); // boky
+    ctx.moveTo(-slotL/2, slotW/2); ctx.lineTo(-slotL/2+slotL*0.4, slotW/2);
+    ctx.stroke();
+    ctx.restore();
+  }
+  ctx.restore();
+  // šipka směru kousek za startem
+  const a1=axis[(si+6)%n], a2=axis[(si+10)%n];
+  const da=Math.atan2(a2.y-a1.y,a2.x-a1.x);
+  ctx.save();
+  ctx.translate(a2.x,a2.y); ctx.rotate(da);
+  ctx.fillStyle='#f4a929';
+  ctx.beginPath(); ctx.moveTo(8,0); ctx.lineTo(-5,-6); ctx.lineTo(-5,6); ctx.closePath(); ctx.fill();
+  ctx.restore();
+  // úchyty S a G (jen v nástroji start/grid)
+  if(tool==='start'){
+    const drawHandle=(pos, txt, col)=>{
+      ctx.save();
+      ctx.beginPath(); ctx.arc(pos.x,pos.y,10,0,Math.PI*2);
+      ctx.fillStyle='#1c2230'; ctx.fill();
+      ctx.lineWidth=2; ctx.strokeStyle=col; ctx.stroke();
+      ctx.fillStyle=col; ctx.font='700 11px "Chakra Petch",sans-serif';
+      ctx.textAlign='center'; ctx.textBaseline='middle';
+      ctx.fillText(txt,pos.x,pos.y+0.5);
+      ctx.restore();
+      // spojka k trati
+      ctx.save();
+      ctx.strokeStyle=col; ctx.globalAlpha=.4; ctx.setLineDash([3,3]); ctx.lineWidth=1;
+      const target = txt==='S' ? axis[si] : axis[gi];
+      ctx.beginPath(); ctx.moveTo(pos.x,pos.y); ctx.lineTo(target.x,target.y); ctx.stroke();
+      ctx.restore();
+    };
+    drawHandle(h.sPos,'S','#e8ecf4');
+    drawHandle(h.gPos,'G','#f4a929');
+  }
+}
+function drawBridges(W){
+  if(!bridges.length) return;
+  const n=axis.length, avgSeg=polyLen(axis)/n;
+  const k=Math.max(4, Math.round(W*1.6/avgSeg));
+  const dash=(animT/40)%36;
+  for(const br of bridges){
+    const seg=wrapSlice(axis, br.j-k, br.j+k+1);
+    if(seg.length<2) continue;
+    // stín pod mostem
+    ctx.save();
+    ctx.strokeStyle='rgba(0,0,0,0.5)'; ctx.lineWidth=W*1.55; ctx.lineCap='round'; ctx.lineJoin='round';
+    pathFrom(ctx, seg, false); ctx.stroke();
+    // mostovka (světlejší asfalt = je výš)
+    ctx.strokeStyle='#485061'; ctx.lineWidth=W; ctx.lineCap='butt';
+    pathFrom(ctx, seg, false); ctx.stroke();
+    // zábradlí s ANIMOVANÝMI výstražnými pruhy
+    for(const side of [1,-1]){
+      const rail=[];
+      for(let q=0;q<seg.length;q++){
+        const gi=((br.j-k+q)%n+n)%n;
+        const nn=normalAt(axis, gi);
+        rail.push({x:seg[q].x+nn.nx*(W/2+1.5)*side, y:seg[q].y+nn.ny*(W/2+1.5)*side});
+      }
+      ctx.strokeStyle='#10141b'; ctx.lineWidth=5; ctx.setLineDash([]);
+      pathFrom(ctx, rail, false); ctx.stroke();
+      ctx.strokeStyle='#f4a929'; ctx.lineWidth=3;
+      ctx.setLineDash([12,10]); ctx.lineDashOffset=-dash*side;
+      pathFrom(ctx, rail, false); ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    // středová čára přes most
+    ctx.strokeStyle='rgba(232,236,244,0.5)'; ctx.lineWidth=1.4; ctx.setLineDash([7,9]);
+    pathFrom(ctx, seg, false); ctx.stroke(); ctx.setLineDash([]);
+    ctx.restore();
+  }
+}
+function drawMarkers(){
+  for(let i=0;i<markers.length;i++){
+    const p=S(markers[i]);
+    ctx.save();
+    // stín
+    ctx.beginPath(); ctx.arc(p.x+1.5,p.y+2,7,0,Math.PI*2);
+    ctx.fillStyle='rgba(0,0,0,0.35)'; ctx.fill();
+    // bóje / kužel shora
+    ctx.beginPath(); ctx.arc(p.x,p.y,7.5,0,Math.PI*2);
+    ctx.fillStyle='#f06a1d'; ctx.fill();
+    ctx.lineWidth=1.6; ctx.strokeStyle='#10141b'; ctx.stroke();
+    ctx.beginPath(); ctx.arc(p.x,p.y,4.4,0,Math.PI*2);
+    ctx.strokeStyle='#fff'; ctx.lineWidth=1.8; ctx.stroke();
+    ctx.beginPath(); ctx.arc(p.x,p.y,1.6,0,Math.PI*2);
+    ctx.fillStyle='#10141b'; ctx.fill();
+    ctx.restore();
+  }
+}
+function draw(){
+  const r=cv.getBoundingClientRect();
+  ctx.clearRect(0,0,r.width,r.height);
+  if(bgImg){
+    ctx.save();
+    ctx.globalAlpha=(+inOp.value)/100;
+    ctx.drawImage(bgImg, bgOff.x, bgOff.y, bgImg.width*bgScale, bgImg.height*bgScale);
+    ctx.restore();
+  }
+  if(!mapMode){
+    ctx.save();
+    ctx.strokeStyle='rgba(255,255,255,0.03)'; ctx.lineWidth=1;
+    for(let x=0;x<r.width;x+=48){ ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,r.height); ctx.stroke(); }
+    for(let y=0;y<r.height;y+=48){ ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(r.width,y); ctx.stroke(); }
+    ctx.restore();
+  }
+  $('hint').style.display = (ctrl.length||mapMode||gravel.length||markers.length) ? 'none' : 'block';
+  const W=trackWidth();
+  if(axis.length>2){
+    ctx.save();
+    if(mapMode) ctx.globalAlpha=0.72;
+    // travnatý lem
+    pathFrom(ctx, axis);
+    ctx.strokeStyle='#152b1b'; ctx.lineWidth=W*1.9; ctx.lineJoin='round';
+    if(!mapMode) ctx.stroke();
+    // štěrk — nad trávou, ale ořezaný od asfaltu (nikdy trať nepřekryje)
+    ctx.restore();
+    drawGravelLayer(r, W);
+    ctx.save();
+    if(mapMode) ctx.globalAlpha=0.72;
+    // asfalt
+    pathFrom(ctx, axis); ctx.strokeStyle='#3a4150'; ctx.lineWidth=W; ctx.lineJoin='round'; ctx.stroke();
+    // obrubníky na hraně trati v zatáčkách
+    drawKerbs(W);
+    // středová čára
+    pathFrom(ctx, axis);
+    ctx.strokeStyle='rgba(232,236,244,0.5)'; ctx.lineWidth=1.4; ctx.setLineDash([7,9]);
+    ctx.stroke(); ctx.setLineDash([]);
+    // start, grid, šipka, úchyty
+    drawStartAndGrid(W);
+    // mosty přes křížení — kreslí se navrch
+    drawBridges(W);
+    ctx.restore();
+  }else{
+    // štěrk lze kreslit i bez hotové trati
+    drawGravelLayer(r, W);
+    if(ctrl.length>=2){
+      // otevřená rozpracovaná osa — hladký náhled, který se NEuzavírá sám
+      const sc=ctrl.map(S);
+      const prev=catmullRom(sc, 16, true);
+      ctx.save();
+      ctx.strokeStyle='rgba(232,236,244,0.45)'; ctx.lineWidth=2; ctx.setLineDash([6,6]);
+      pathFrom(ctx, prev, false); ctx.stroke(); ctx.setLineDash([]);
+      ctx.restore();
+    }
+  }
+  drawMarkers();
+  // řídicí body
+  for(let i=0;i<ctrl.length;i++){
+    const p=S(ctrl[i]);
+    const isFirst = i===0 && !closed && ctrl.length>=3;
+    ctx.beginPath(); ctx.arc(p.x,p.y, isFirst?7:5.5, 0, Math.PI*2);
+    ctx.fillStyle = i===dragIdx ? '#f4a929' : (isFirst ? '#f4a929' : '#e63946');
+    ctx.fill();
+    ctx.lineWidth=2; ctx.strokeStyle='#10141b'; ctx.stroke();
+    if(isFirst){ // pulzující prstenec = sem klikni pro uzavření
+      const pulse=3+2*Math.sin(animT/300);
+      ctx.beginPath(); ctx.arc(p.x,p.y,9+pulse,0,Math.PI*2);
+      ctx.strokeStyle='rgba(244,169,41,0.6)'; ctx.lineWidth=1.5; ctx.stroke();
+    }
+  }
+}
+function refreshUI(){
+  $('stCtrl').textContent=ctrl.length;
+  $('stCorners').textContent=corners.length;
+  $('stBridges').textContent=bridges.length;
+  $('stGravel').textContent=gravel.length;
+  $('stLen').textContent = mapMode && realLenM
+      ? (realLenM/1000).toFixed(2)
+      : (+inLen.value||0).toFixed(1);
+  const ok=closed && axis.length>2;
+  $('btnCopy').disabled=!ok; $('btnDl').disabled=!ok;
+}
+window.addEventListener('resize', ()=>{ if(map) map.invalidateSize(); });
+// animační smyčka — běží jen když je co animovat (mosty, pulz prvního bodu)
+function tick(t){
+  animT=t;
+  const needsAnim = bridges.length>0 || (!closed && ctrl.length>=3 && tool==='track');
+  if(needsAnim && !document.hidden) draw();
+  requestAnimationFrame(tick);
+}
+requestAnimationFrame(tick);
+resize();
+refreshUI();
+</script>
+</body>
+</html>
